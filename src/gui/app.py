@@ -43,6 +43,7 @@ class App(WidgetsMixin, StructureMixin, SpecialMixin, LeaguePickerMixin, Setting
         paned = ttk.PanedWindow(root, orient="vertical")
         paned.pack(fill="both", expand=True, padx=PAD, pady=(PAD, 0))
         top = ttk.Frame(paned)
+        self.paned, self.top_pane = paned, top
         paned.add(top, weight=0)
 
         tabs = ttk.Notebook(top)

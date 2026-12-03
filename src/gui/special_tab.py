@@ -42,7 +42,12 @@ class SpecialMixin:
         def show_ucl(*_):
             ucl.grid() if self.special.get() == UCL else ucl.grid_remove()
 
-        self.special.trace_add("write", show_ucl)
+        def fit_top_pane():
+            # A ttk PanedWindow doesn't resize a pane after first layout, so the toolbar would be clipped.
+            self.root.update_idletasks()
+            self.paned.sashpos(0, self.top_pane.winfo_reqheight())
+
+        self.special.trace_add("write", lambda *_: (show_ucl(), fit_top_pane()))
         show_ucl()
 
         self._add_teams(frame)
