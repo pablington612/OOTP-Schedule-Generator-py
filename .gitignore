@@ -9,3 +9,5 @@ gui.bat
 *.lsdl
 /src/special_schedules/*.txt
 /tests
+TODO.md
+.venv
