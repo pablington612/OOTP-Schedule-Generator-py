@@ -385,6 +385,7 @@ class App:
     def _add_teams(self, frame):
         """Team list for special schedules: imported from teams.csv or plain text; display only for now."""
         self.special_teams = []  # (name, nickname)
+        self.league_names = {}  # league_id -> name, from the optional leagues.csv
         box = ttk.LabelFrame(frame, text="Teams", padding=PAD)
         box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(PAD, 0))
         buttons = ttk.Frame(box)
@@ -393,7 +394,12 @@ class App:
         csv_btn.pack(side="left")
         Tooltip(csv_btn, "Import teams from a teams.csv exported from an OOTP save's database. "
                          "Replaces the current list.")
-        ttk.Button(buttons, text="Import text...", command=self.import_teams_text).pack(side="left", padx=PAD)
+        self.leagues_btn = ttk.Button(buttons, text="Import leagues.csv...", command=self.import_leagues_csv)
+        self.leagues_btn.pack(side="left", padx=PAD)
+        Tooltip(self.leagues_btn, "Optional. Import before teams.csv: league names from leagues.csv are shown "
+                                  "instead of league numbers when picking leagues. Disabled after teams.csv is "
+                                  "imported without it; Clear the teams to re-enable.")
+        ttk.Button(buttons, text="Import text...", command=self.import_teams_text).pack(side="left")
         ttk.Button(buttons, text="Clear", command=lambda: self.set_special_teams([])).pack(side="left")
         self.teams_count = tk.StringVar(value="0 teams")
         ttk.Label(buttons, textvariable=self.teams_count).pack(side="left", padx=PAD)
@@ -405,12 +411,25 @@ class App:
         self.teams_list.pack(side="left")
         sb.pack(side="left", fill="y")
 
-    def set_special_teams(self, teams):
+    def set_special_teams(self, teams, from_csv=False):
         self.special_teams = teams
+        self.leagues_btn.config(state="disabled" if from_csv and not self.league_names else "normal")
         self.teams_list.delete(0, "end")
         for name, nick in teams:
             self.teams_list.insert("end", (name + " " + nick).strip())
         self.teams_count.set(str(len(teams)) + " team" + ("" if len(teams) == 1 else "s"))
+
+    def import_leagues_csv(self):
+        path = filedialog.askopenfilename(initialdir=PROJECT_DIR, filetypes=[("CSV", "*.csv"), ("All files", "*")])
+        if not path:
+            return
+        try:
+            with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
+                names = {(r.get("league_id") or "").strip(): (r.get("name") or "").strip() for r in csv.DictReader(f)}
+            self.league_names = {lid: name for lid, name in names.items() if lid and name}
+            self.out.put(("Loaded " + str(len(self.league_names)) + " league names from " + path + "\n", "ok"))
+        except Exception:
+            self.out.put((traceback.format_exc(), "error"))
 
     def import_teams_csv(self):
         path = filedialog.askopenfilename(initialdir=PROJECT_DIR, filetypes=[("CSV", "*.csv"), ("All files", "*")])
@@ -429,7 +448,7 @@ class App:
                 rows = [r for r in rows if (r.get("league_id") or "").strip() in chosen]
             teams = [((r.get("name") or "").strip(), (r.get("nickname") or "").strip()) for r in rows]
             teams = [t for t in teams if t[0]]
-            self.set_special_teams(teams)
+            self.set_special_teams(teams, from_csv=True)
             self.out.put(("Imported " + str(len(teams)) + " teams from " + path + "\n", "ok"))
         except Exception:
             self.out.put((traceback.format_exc(), "error"))
@@ -445,8 +464,12 @@ class App:
         vars_ = {}
         for lid, rows in leagues.items():
             vars_[lid] = tk.BooleanVar(value=False)
-            ttk.Checkbutton(body, variable=vars_[lid], text="League " + lid + " (" + str(len(rows))
-                            + " teams, e.g. " + (rows[0].get("name") or "").strip() + ")").pack(anchor="w")
+            if lid in self.league_names:
+                label = self.league_names[lid] + " (" + str(len(rows)) + " teams)"
+            else:
+                label = ("League " + lid + " (" + str(len(rows)) + " teams, e.g. "
+                         + (rows[0].get("name") or "").strip() + ")")
+            ttk.Checkbutton(body, variable=vars_[lid], text=label).pack(anchor="w")
         result = []
 
         def ok():
