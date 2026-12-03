@@ -390,15 +390,15 @@ class App:
         box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(PAD, 0))
         buttons = ttk.Frame(box)
         buttons.grid(row=0, column=0, sticky="w")
-        csv_btn = ttk.Button(buttons, text="Import teams.csv...", command=self.import_teams_csv)
-        csv_btn.pack(side="left")
-        Tooltip(csv_btn, "Import teams from a teams.csv exported from an OOTP save's database. "
-                         "Replaces the current list.")
         self.leagues_btn = ttk.Button(buttons, text="Import leagues.csv...", command=self.import_leagues_csv)
-        self.leagues_btn.pack(side="left", padx=PAD)
+        self.leagues_btn.pack(side="left")
         Tooltip(self.leagues_btn, "Optional. Import before teams.csv: league names from leagues.csv are shown "
                                   "instead of league numbers when picking leagues. Disabled after teams.csv is "
                                   "imported without it; Clear the teams to re-enable.")
+        csv_btn = ttk.Button(buttons, text="Import teams.csv...", command=self.import_teams_csv)
+        csv_btn.pack(side="left", padx=PAD)
+        Tooltip(csv_btn, "Import teams from a teams.csv exported from an OOTP save's database. "
+                         "Replaces the current list.")
         ttk.Button(buttons, text="Import text...", command=self.import_teams_text).pack(side="left")
         ttk.Button(buttons, text="Clear", command=lambda: self.set_special_teams([])).pack(side="left")
         self.teams_count = tk.StringVar(value="0 teams")
