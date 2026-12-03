@@ -1,3 +1,4 @@
+import csv
 import os
 import queue
 import re
@@ -378,6 +379,113 @@ class App:
 
         self.special.trace_add("write", show_ucl)
         show_ucl()
+
+        self._add_teams(frame)
+
+    def _add_teams(self, frame):
+        """Team list for special schedules: imported from teams.csv or plain text; display only for now."""
+        self.special_teams = []  # (name, nickname)
+        box = ttk.LabelFrame(frame, text="Teams", padding=PAD)
+        box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(PAD, 0))
+        buttons = ttk.Frame(box)
+        buttons.grid(row=0, column=0, sticky="w")
+        csv_btn = ttk.Button(buttons, text="Import teams.csv...", command=self.import_teams_csv)
+        csv_btn.pack(side="left")
+        Tooltip(csv_btn, "Import teams from a teams.csv exported from an OOTP save's database. "
+                         "Replaces the current list.")
+        ttk.Button(buttons, text="Import text...", command=self.import_teams_text).pack(side="left", padx=PAD)
+        ttk.Button(buttons, text="Clear", command=lambda: self.set_special_teams([])).pack(side="left")
+        self.teams_count = tk.StringVar(value="0 teams")
+        ttk.Label(buttons, textvariable=self.teams_count).pack(side="left", padx=PAD)
+        lst = ttk.Frame(box)
+        lst.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.teams_list = tk.Listbox(lst, height=8, width=40, activestyle="none")
+        sb = ttk.Scrollbar(lst, orient="vertical", command=self.teams_list.yview)
+        self.teams_list.config(yscrollcommand=sb.set)
+        self.teams_list.pack(side="left")
+        sb.pack(side="left", fill="y")
+
+    def set_special_teams(self, teams):
+        self.special_teams = teams
+        self.teams_list.delete(0, "end")
+        for name, nick in teams:
+            self.teams_list.insert("end", (name + " " + nick).strip())
+        self.teams_count.set(str(len(teams)) + " team" + ("" if len(teams) == 1 else "s"))
+
+    def import_teams_csv(self):
+        path = filedialog.askopenfilename(initialdir=PROJECT_DIR, filetypes=[("CSV", "*.csv"), ("All files", "*")])
+        if not path:
+            return
+        try:
+            with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
+                rows = [r for r in csv.DictReader(f) if (r.get("allstar_team") or "").strip() != "1"]
+            leagues = {}
+            for r in rows:
+                leagues.setdefault((r.get("league_id") or "").strip(), []).append(r)
+            if len(leagues) > 1:
+                chosen = self._pick_leagues(leagues)
+                if chosen is None:
+                    return
+                rows = [r for r in rows if (r.get("league_id") or "").strip() in chosen]
+            teams = [((r.get("name") or "").strip(), (r.get("nickname") or "").strip()) for r in rows]
+            teams = [t for t in teams if t[0]]
+            self.set_special_teams(teams)
+            self.out.put(("Imported " + str(len(teams)) + " teams from " + path + "\n", "ok"))
+        except Exception:
+            self.out.put((traceback.format_exc(), "error"))
+
+    def _pick_leagues(self, leagues):
+        """Modal league checkbox dialog; returns the set of chosen league_ids, or None if cancelled."""
+        win = tk.Toplevel(self.root)
+        win.title("Select leagues")
+        win.transient(self.root)
+        body = ttk.Frame(win, padding=PAD)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Import teams from these leagues:").pack(anchor="w", pady=(0, 4))
+        vars_ = {}
+        for lid, rows in leagues.items():
+            vars_[lid] = tk.BooleanVar(value=False)
+            ttk.Checkbutton(body, variable=vars_[lid], text="League " + lid + " (" + str(len(rows))
+                            + " teams, e.g. " + (rows[0].get("name") or "").strip() + ")").pack(anchor="w")
+        result = []
+
+        def ok():
+            result.append({lid for lid, v in vars_.items() if v.get()})
+            win.destroy()
+
+        btns = ttk.Frame(body)
+        btns.pack(pady=(PAD, 0))
+        ttk.Button(btns, text="OK", command=ok).pack(side="left", padx=2)
+        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="left", padx=2)
+        win.grab_set()
+        self.root.wait_window(win)
+        return result[0] if result else None
+
+    def import_teams_text(self):
+        win = tk.Toplevel(self.root)
+        win.title("Import teams from text")
+        win.transient(self.root)
+        body = ttk.Frame(win, padding=PAD)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="One team per line: Name,Nickname (Nickname is optional)").pack(anchor="w")
+        text = ScrolledText(body, width=50, height=16)
+        text.pack(fill="both", expand=True, pady=4)
+
+        def do_import():
+            teams = []
+            for line in text.get("1.0", "end").splitlines():
+                name, _, nick = line.partition(",")
+                if name.strip():
+                    teams.append((name.strip(), nick.strip()))
+            self.set_special_teams(teams)
+            self.out.put(("Imported " + str(len(teams)) + " teams from text\n", "ok"))
+            win.destroy()
+
+        btns = ttk.Frame(body)
+        btns.pack()
+        ttk.Button(btns, text="Import", command=do_import).pack(side="left", padx=2)
+        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="left", padx=2)
+        win.grab_set()
 
     def _resize_divisions(self, i):
         teams = self.div_teams[i]
