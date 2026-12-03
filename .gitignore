@@ -8,3 +8,4 @@ gui.bat
 *.ini
 *.lsdl
 /src/special_schedules/*.txt
+/tests
